@@ -1,9 +1,14 @@
 import sys
 import os
 
-sys.path.append(
-    os.path.abspath(".")
+ROOT_PATH = os.path.abspath(
+    os.path.join(
+        os.path.dirname(__file__),
+        ".."
+    )
 )
+
+sys.path.append(ROOT_PATH)
 
 import torch
 
@@ -11,109 +16,158 @@ from classifier.classifier_heads import (
     HierarchicalClassifier
 )
 
-from tokenizer.tokenizer import SimpleTokenizer
+from tokenizer.tokenizer import (
+    SimpleTokenizer
+)
 
+# =========================================================
+# DEVICE
+# =========================================================
 
-def decode_predictions(logits):
-    probabilities = torch.softmax(
-        logits,
-        dim=-1
+device = torch.device(
+    "cuda"
+    if torch.cuda.is_available()
+    else "cpu"
+)
+
+print(
+    "Using Device:",
+    device
+)
+
+# =========================================================
+# LOAD TOKENIZER
+# =========================================================
+
+tokenizer = SimpleTokenizer()
+
+vocab_size = len(
+    tokenizer.vocab
+)
+
+# =========================================================
+# LOAD TEST DATA
+# =========================================================
+
+test_data = torch.load(
+    "dataset/encoded/encoded_test.pt"
+)
+
+# =========================================================
+# LOAD MODEL
+# =========================================================
+
+model = HierarchicalClassifier(
+    vocab_size=vocab_size
+).to(device)
+
+model.load_state_dict(
+    torch.load(
+        "checkpoints/best_model.pth",
+        map_location=device
+    )
+)
+
+model.eval()
+
+# =========================================================
+# MOVE TEST DATA TO DEVICE
+# =========================================================
+
+input_ids = test_data[
+    "input_ids"
+].to(device)
+
+attention_mask = test_data[
+    "attention_mask"
+].to(device)
+
+level1_labels = test_data[
+    "level1_labels"
+].to(device)
+
+level2_labels = test_data[
+    "level2_labels"
+].to(device)
+
+level3_labels = test_data[
+    "level3_labels"
+].to(device)
+
+# =========================================================
+# EVALUATION
+# =========================================================
+
+with torch.no_grad():
+
+    outputs = model(
+        input_ids,
+        attention_mask
     )
 
-    predictions = torch.argmax(
-        probabilities,
-        dim=-1
-    )
+# =========================================================
+# PREDICTIONS
+# =========================================================
 
-    confidence = torch.max(
-        probabilities,
-        dim=-1
-    ).values
+level1_predictions = torch.argmax(
+    outputs["level1_logits"],
+    dim=1
+)
 
-    return predictions, confidence
+level2_predictions = torch.argmax(
+    outputs["level2_logits"],
+    dim=1
+)
 
+level3_predictions = torch.argmax(
+    outputs["level3_logits"],
+    dim=1
+)
 
-if __name__ == "__main__":
-    tokenizer = SimpleTokenizer()
+# =========================================================
+# ACCURACY
+# =========================================================
 
-    sample_text = "i feel lonely and abandoned"
+level1_accuracy = (
+    (
+        level1_predictions ==
+        level1_labels
+    ).float().mean()
+) * 100
 
-    encoded = tokenizer.encode(
-        sample_text
-    )
+level2_accuracy = (
+    (
+        level2_predictions ==
+        level2_labels
+    ).float().mean()
+) * 100
 
-    input_ids = torch.tensor(
-        [encoded["token_ids"]],
-        dtype=torch.long
-    )
+level3_accuracy = (
+    (
+        level3_predictions ==
+        level3_labels
+    ).float().mean()
+) * 100
 
-    attention_mask = torch.tensor(
-        [encoded["attention_mask"]],
-        dtype=torch.long
-    )
+print()
 
-    vocab_size = len(tokenizer.vocab)
+print(
+    "Level1 Accuracy:",
+    level1_accuracy.item()
+)
 
-    model = HierarchicalClassifier(
-        vocab_size=vocab_size
-    )
+print(
+    "Level2 Accuracy:",
+    level2_accuracy.item()
+)
 
-    model.eval()
+print(
+    "Level3 Accuracy:",
+    level3_accuracy.item()
+)
 
-    with torch.no_grad():
-        outputs = model(
-            input_ids,
-            attention_mask
-        )
+print()
 
-    level1_pred, level1_conf = (
-        decode_predictions(
-            outputs["level1_logits"]
-        )
-    )
-
-    level2_pred, level2_conf = (
-        decode_predictions(
-            outputs["level2_logits"]
-        )
-    )
-
-    level3_pred, level3_conf = (
-        decode_predictions(
-            outputs["level3_logits"]
-        )
-    )
-
-    print(
-        "Level1 Prediction:",
-        level1_pred.item()
-    )
-
-    print(
-        "Level1 Confidence:",
-        level1_conf.item()
-    )
-
-    print(
-        "Level2 Prediction:",
-        level2_pred.item()
-    )
-
-    print(
-        "Level2 Confidence:",
-        level2_conf.item()
-    )
-
-    print(
-        "Level3 Prediction:",
-        level3_pred.item()
-    )
-
-    print(
-        "Level3 Confidence:",
-        level3_conf.item()
-    )
-
-    print(
-        "Evaluation Completed"
-    )
+print(
+    "Evaluation Completed"
+)

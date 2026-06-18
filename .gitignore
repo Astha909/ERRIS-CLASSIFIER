@@ -28,6 +28,7 @@ training/logs/
 training/checkpoints/
 checkpoints/
 *.pth
+!checkpoints/best_model.pth
 
 # ==========================================================
 # Outputs

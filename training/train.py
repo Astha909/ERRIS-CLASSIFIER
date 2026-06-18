@@ -66,7 +66,7 @@ validation_data = torch.load(
 )
 
 # =========================================================
-# CREATE TENSOR DATASETS
+# CREATE DATASETS
 # =========================================================
 
 train_dataset = TensorDataset(
@@ -101,14 +101,16 @@ validation_dataset = TensorDataset(
 
 train_loader = DataLoader(
     train_dataset,
-    batch_size=32,
-    shuffle=True
+    batch_size=64,
+    shuffle=True,
+    pin_memory=True
 )
 
 validation_loader = DataLoader(
     validation_dataset,
-    batch_size=32,
-    shuffle=False
+    batch_size=64,
+    shuffle=False,
+    pin_memory=True
 )
 
 # =========================================================
@@ -116,7 +118,13 @@ validation_loader = DataLoader(
 # =========================================================
 
 model = HierarchicalClassifier(
-    vocab_size=vocab_size
+    vocab_size=vocab_size,
+    embedding_dim=256,
+    num_heads=8,
+    ff_dim=1024,
+    num_layers=4,
+    max_length=64,
+    dropout=0.2
 ).to(device)
 
 # =========================================================
@@ -131,17 +139,22 @@ criterion = nn.CrossEntropyLoss()
 
 optimizer = AdamW(
     model.parameters(),
-    lr=1e-4
+    lr=1e-4,
+    weight_decay=0.01
 )
 
 # =========================================================
 # TRAINING CONFIG
 # =========================================================
 
-epochs = 5
+epochs = 15
+
+best_validation_loss = float(
+    "inf"
+)
 
 # =========================================================
-# CREATE CHECKPOINT DIRECTORY
+# CHECKPOINT DIRECTORY
 # =========================================================
 
 os.makedirs(
@@ -155,7 +168,9 @@ os.makedirs(
 
 for epoch in range(epochs):
 
-    print(f"\nEpoch {epoch + 1}/{epochs}\n")
+    print(
+        f"\nEpoch {epoch + 1}/{epochs}\n"
+    )
 
     model.train()
 
@@ -163,15 +178,30 @@ for epoch in range(epochs):
 
     for batch in train_loader:
 
-        input_ids = batch[0].to(device)
+        input_ids = batch[0].to(
+            device,
+            non_blocking=True
+        )
 
-        attention_mask = batch[1].to(device)
+        attention_mask = batch[1].to(
+            device,
+            non_blocking=True
+        )
 
-        level1_labels = batch[2].to(device)
+        level1_labels = batch[2].to(
+            device,
+            non_blocking=True
+        )
 
-        level2_labels = batch[3].to(device)
+        level2_labels = batch[3].to(
+            device,
+            non_blocking=True
+        )
 
-        level3_labels = batch[4].to(device)
+        level3_labels = batch[4].to(
+            device,
+            non_blocking=True
+        )
 
         outputs = model(
             input_ids,
@@ -194,14 +224,19 @@ for epoch in range(epochs):
         )
 
         total_loss = (
-            level1_loss +
-            level2_loss +
-            level3_loss
+            0.1 * level1_loss +
+            0.2 * level2_loss +
+            0.7 * level3_loss
         )
 
         optimizer.zero_grad()
 
         total_loss.backward()
+
+        torch.nn.utils.clip_grad_norm_(
+            model.parameters(),
+            max_norm=1.0
+        )
 
         optimizer.step()
 
@@ -231,15 +266,30 @@ for epoch in range(epochs):
 
         for batch in validation_loader:
 
-            input_ids = batch[0].to(device)
+            input_ids = batch[0].to(
+                device,
+                non_blocking=True
+            )
 
-            attention_mask = batch[1].to(device)
+            attention_mask = batch[1].to(
+                device,
+                non_blocking=True
+            )
 
-            level1_labels = batch[2].to(device)
+            level1_labels = batch[2].to(
+                device,
+                non_blocking=True
+            )
 
-            level2_labels = batch[3].to(device)
+            level2_labels = batch[3].to(
+                device,
+                non_blocking=True
+            )
 
-            level3_labels = batch[4].to(device)
+            level3_labels = batch[4].to(
+                device,
+                non_blocking=True
+            )
 
             outputs = model(
                 input_ids,
@@ -282,7 +332,26 @@ for epoch in range(epochs):
     )
 
     # =====================================================
-    # SAVE CHECKPOINT
+    # SAVE BEST MODEL
+    # =====================================================
+
+    if avg_validation_loss < best_validation_loss:
+
+        best_validation_loss = (
+            avg_validation_loss
+        )
+
+        torch.save(
+            model.state_dict(),
+            "checkpoints/best_model.pth"
+        )
+
+        print(
+            "Best model saved."
+        )
+
+    # =====================================================
+    # SAVE EPOCH MODEL
     # =====================================================
 
     checkpoint_path = (
@@ -299,7 +368,7 @@ for epoch in range(epochs):
     )
 
 # =========================================================
-# FINAL SAVE
+# SAVE FINAL MODEL
 # =========================================================
 
 torch.save(
@@ -310,3 +379,4 @@ torch.save(
 print(
     "\nTraining Completed Successfully.\n"
 )
+

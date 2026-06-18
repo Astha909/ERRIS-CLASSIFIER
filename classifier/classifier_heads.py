@@ -16,12 +16,12 @@ class HierarchicalClassifier(nn.Module):
     def __init__(
         self,
         vocab_size,
-        embedding_dim=128,
-        num_heads=4,
-        ff_dim=512,
-        num_layers=2,
+        embedding_dim=256,
+        num_heads=8,
+        ff_dim=1024,
+        num_layers=4,
         max_length=64,
-        dropout=0.1
+        dropout=0.2
     ):
         super().__init__()
 

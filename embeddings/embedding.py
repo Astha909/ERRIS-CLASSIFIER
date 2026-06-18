@@ -5,9 +5,12 @@ import torch.nn as nn
 import sys
 import os
 
-sys.path.append(os.path.abspath("."))
+sys.path.append(
+    os.path.abspath(".")
+)
 
 from tokenizer.tokenizer import SimpleTokenizer
+
 
 class TokenEmbedding(nn.Module):
     def __init__(
@@ -31,29 +34,48 @@ class TokenEmbedding(nn.Module):
         self.max_length = max_length
         self.embedding_dim = embedding_dim
 
-    def forward(self, input_ids):
+    def forward(
+        self,
+        input_ids
+    ):
         batch_size, seq_length = input_ids.shape
 
         positions = torch.arange(
             0,
+            seq_length,
+            device=input_ids.device
+        ).unsqueeze(0).expand(
+            batch_size,
             seq_length
-        ).unsqueeze(0).expand(batch_size, seq_length)
+        )
 
-        token_vectors = self.token_embedding(input_ids)
+        token_vectors = self.token_embedding(
+            input_ids
+        )
 
-        position_vectors = self.position_embedding(positions)
+        position_vectors = self.position_embedding(
+            positions
+        )
 
-        embeddings = token_vectors + position_vectors
+        embeddings = (
+            token_vectors +
+            position_vectors
+        )
 
         return embeddings
 
 
 if __name__ == "__main__":
+
     tokenizer = SimpleTokenizer()
 
-    sample_text = "i feel lonely and abandoned"
+    sample_text = (
+        "i feel lonely and abandoned"
+    )
 
-    encoded = tokenizer.encode(sample_text)
+    encoded = tokenizer.encode(
+        sample_text
+    )
 
     input_ids = torch.tensor(
         [encoded["token_ids"]],
@@ -65,6 +87,7 @@ if __name__ == "__main__":
         "r",
         encoding="utf-8"
     ) as f:
+
         vocab = json.load(f)
 
     model = TokenEmbedding(
@@ -73,7 +96,16 @@ if __name__ == "__main__":
         max_length=64
     )
 
-    output = model(input_ids)
+    output = model(
+        input_ids
+    )
 
-    print("Input Shape:", input_ids.shape)
-    print("Embedding Shape:", output.shape)
+    print(
+        "Input Shape:",
+        input_ids.shape
+    )
+
+    print(
+        "Embedding Shape:",
+        output.shape
+    )
